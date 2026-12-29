@@ -185,7 +185,7 @@ Each agent caches its licence and holds its own job state. The DR side can there
 
 ## Sizing and rightsizing
 
-Size the target to match or exceed the source CPU and to within plus or minus 25 percent of source memory, so that performance after failover meets expectations. To cut steady-state cost, run the target on a smaller profile during replication, large enough to keep up with the stream, and resize it to a source-matched profile during failover. This is the smaller running form of the Warm pattern. It adds an estimated 2 to 3 minutes to the RTO.
+Size the target to match or exceed the source CPU and to within plus or minus 25 percent of source memory, so that performance after failover meets expectations. To cut steady-state cost, run the target on a smaller profile during replication, large enough to keep up with the stream, and resize it to a source-matched profile during failover. This is the smaller running form of the Warm pattern. IBM, Red Hat and OpenText do not publish how much the resize adds to the RTO, so measure it in a drill.
 
 The OpenText [Windows][otw] and [Linux][otl] User's Guides state the sizing requirement as a performance constraint after failover. They do not give the CPU a target needs while it only receives the stream, and they do not say whether OpenText supports a smaller target during replication. A written statement from OpenText settles that question. It matters most for workloads that depend on tier-1 vendor support.
 
@@ -240,10 +240,10 @@ During the initial mirror, the source stays online and serves production traffic
 
 Continuous replication, queueing, compression, bandwidth control and target-side snapshots work as described in [Replication and recovery mechanics](#replication-and-recovery-mechanics). Two behaviours are specific to hybrid links:
 
-* **An outage of the link.** If the link fails completely, the source agent keeps capturing writes and fills its memory and disk queues up to their configured caps. When the link returns, the engine runs a delta-checksum re-mirror to bring the target back into sync. No source data is lost, but the effective RPO during the outage equals the length of the outage. The disk queue cap is a key sizing parameter. It must hold enough write volume for the longest credible outage, or the outage forces a re-mirror. On a source with bursty writes, this can mean a large source-side disk allocation for the OpenText queue.
+* **An outage of the link.** If the link fails completely, the source agent keeps capturing writes and fills its memory and disk queues up to their configured caps. When the link returns, the source sends the queued data to the target. If the queues fill first, the job disconnects. It then reconnects and, if configured, remirrors to bring the target back into sync. No source data is lost, but the effective RPO during the outage equals the length of the outage. The disk queue cap is a key sizing parameter. It must hold enough write volume for the longest credible outage, or the outage forces a remirror. On a source with bursty writes, this can mean a large source-side disk allocation for the OpenText queue.
 * **Sustained saturation of the link.** When the link runs saturated, the source-side queue grows and the state applied on the target falls behind the state committed on the source. The effective RPO is the drain time of the queue, not the configured sync interval. Validate the link against the sustained write rate of the workload, not the average rate.
 
-The agent on the source uses about 1 to 3 percent of source CPU, plus memory for the queue. On a source that already runs at high utilisation, this competes with production capacity. Include the agent and the queue disk in source-side sizing. The disk queue cap is sized for the longest credible outage, which on a hybrid link can be hours.
+The agent on the source uses source CPU, plus memory for the queue. On a source that already runs at high utilisation, this competes with production capacity. Include the agent and the queue disk in source-side sizing. The disk queue cap is sized for the longest credible outage, which on a hybrid link can be hours.
 
 ## Hybrid sources: source environment cardinality
 
@@ -317,7 +317,7 @@ The table lists the design requirements for target servers.
 | `OTA-TGT-REQD-001` | Run every target as a live server for as long as the job protects it. | • A continuous write stream needs a live agent to receive it.<br>• A stopped target cannot apply the stream. | The target is a running server with its compute cost. The switched-off form of Warm, Pilot Light and Cold are out of scope. |
 | `OTA-TGT-REQD-002` | Pre-provision each target and protect it with a Full Server job. | • The Full Server to Hyper-V and Full Server to ESX job types need hypervisor access at the target.<br>• Those job types do not apply to VPC VSI or KubeVirt targets. | The operator builds and maintains each target. |
 | `OTA-TGT-REQD-003` | Match the source operating system family and version on the target for Full Server jobs. | • Cross-OS replication is not supported. | Each target is built from the source's OS. |
-| `OTA-TGT-REQD-004` | Size the target after failover to match or exceed the source CPU and to within plus or minus 25 percent of source memory. | • Post-failover performance meets expectations at that size. | The target may run smaller during replication and be resized at failover. That adds a few minutes to RTO, and OpenText's support position for the version is confirmed first. |
+| `OTA-TGT-REQD-004` | Size the target after failover to match or exceed the source CPU and to within plus or minus 25 percent of source memory. | • Post-failover performance meets expectations at that size. | The target may run smaller during replication and be resized at failover. The resize adds to the RTO, and OpenText's support position for the version is confirmed first. |
 
 ## Next steps
 
