@@ -2,12 +2,22 @@
 
 Design cross-region disaster recovery for IBM Cloud VPC virtual servers with OpenText Availability, for workloads with an RPO of seconds and an RTO of minutes.
 
-<!-- evidence: none -->
 
 !!! note "About this guide"
-    commsology publishes this guide. It is a design for OpenText Availability, a product from OpenText, on IBM Cloud. The design was not built or tested. IBM, OpenText and Red Hat did not write or review it, and none of them endorses or supports it. The technical statements come from the OpenText, IBM Cloud and Red Hat documentation linked on this page.
+    commsology publishes this guide. It is a design for OpenText Availability, a product from OpenText, on IBM Cloud. The design was not built or tested.
 
-This guide covers what is specific to cross-region disaster recovery from one VPC to another. The agent, the Replication Console, supported operating systems, ports and encryption, network failover modes, DNS update, replication mechanics and sizing are the same in every architecture. They are in [Design DR on IBM Cloud with OpenText Availability](opentext-availability-overview.md). Read that overview first.
+    IBM, OpenText and Red Hat did not write or review it, and none of them endorses or supports it. The technical statements use the OpenText, IBM Cloud and Red Hat documentation linked on this page, but that documentation does not confirm every statement.
+
+    The OpenText statements were checked against version 8.5.7 of the Windows and Linux User's Guides. The statements that those guides do not cover were then searched for in these documents:
+
+    * **OpenText product documentation, version 8.5.12:** the User's Guides for [Windows](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/Availability/Windows/AvailabilityWindowsUsersGuide.pdf) and [Linux](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/Availability/Linux/AvailabilityLinuxUsersGuide.pdf), the [Reference Guide](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/Reference/ReferenceGuide.pdf), the [PowerShell Scripting Guide](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/PowerShell/PowerShellScriptingGuide.pdf), and the [Installation, Licensing, and Activation Guide](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/InstallLicenseActivate/InstallationLicensingAndActivation.pdf). The Carbonite Migrate for Windows User's Guide, version 8.5.3, was also read.
+    * **OpenText marketing material:** the [2022 data sheet](https://www.opentext.com/assets/documents/en-US/pdf/opentext-ds-availability-en.pdf), the [product page](https://cybersecurity.opentext.com/products/continuity-compliance/availability/), a [June 2025 blog](https://cybersecurity.opentext.com/blog/whats-new-at-opentext-cybersecurity-in-june-2025/), a 2023 sales presentation, and two 2020 Carbonite Availability papers, the [technical overview](https://prod-cms.carbonite.com/globalassets/resource-media/whitepaper/pdf-files/carbonite_availability_technical_overview_eb.pdf) and the [failover feature sheet](https://prod-cms.carbonite.com/globalassets/resource-media/datasheet/pdf-files/carbonite-failover-and-failback-fs.pdf).
+    * **Other material:** a Carbonite document of migration scenarios, OpenText's [account login page](https://cybersecurity.opentext.com/account-login/carbonite/), and pages from Microsoft, KubeVirt and IBM Cloud.
+    * **Material about other OpenText products:** the Migrate product page and a Migrate white paper, a 2022 data sheet and a 2020 guide for Carbonite Recover, a reseller's page about OpenText Recover, and the data sheet and solution overview of OpenText Cloud Disaster Recovery.
+
+    Some statements are in none of these documents. The 8.5.12 guides were not used to check the other statements again. The links in the rest of this page open other versions of the User's Guides, 8.5.8.0 for Windows and 8.5.3.0 for Linux, which were not checked.
+
+Only what is specific to cross-region disaster recovery from one VPC to another is here. The agent, the Replication Console, supported operating systems, ports and encryption, network failover modes, DNS update, replication mechanics and sizing are the same in every architecture. They are in [Design DR on IBM Cloud with OpenText Availability](opentext-availability-overview.md). Read that overview first.
 
 For sources on premises or in another public cloud, see [Plan hybrid DR to VPC with OpenText Availability](opentext-availability-vpc-hybrid-guide.md). For ROVS targets, see [Plan ROVS disaster recovery with OpenText Availability](opentext-availability-rove-guide.md) or [Plan hybrid ROVS recovery with OpenText Availability](opentext-availability-rove-hybrid-guide.md).
 
@@ -43,21 +53,21 @@ Three points are specific to this topology:
 - **VSI (virtual server instance):** a virtual machine in an IBM Cloud VPC.
 - **Transit Gateway:** the IBM Cloud service that connects VPCs, clusters and other networks.
 - **Network failover modes:** the two ways OpenText Availability redirects clients at failover. Apply source network configuration moves the source IP address to the target. Retain target network configuration with DNS update keeps the target's address and changes DNS.
-- **A and PTR records:** DNS records that map a hostname to an IP address (A) and an IP address back to a hostname (PTR).
 - **IP spoofing check:** the VPC control that drops outbound packets whose source address is not assigned to the sending network interface.
-- **Full Server job:** an OpenText Availability job that protects a whole server: operating system, system state, applications and data.
 
 ## When to use OpenText Availability
 
-IBM Cloud-native data protection and OpenText Availability suit different workload tiers. The left column of the table follows the IBM Cloud documentation of [snapshots](https://cloud.ibm.com/docs/vpc?topic=vpc-snapshots-vpc-about) and [Backup for VPC](https://cloud.ibm.com/docs/vpc?topic=vpc-backup-service-about). The right column follows the OpenText [Windows][otw] and [Linux][otl] User's Guides.
+IBM Cloud-native data protection and OpenText Availability suit different workload tiers.
+
+The left column of the table follows the IBM Cloud documentation of [snapshots](https://cloud.ibm.com/docs/vpc?topic=vpc-snapshots-vpc-about) and [Backup for VPC](https://cloud.ibm.com/docs/vpc?topic=vpc-backup-service-about). The right column follows the OpenText [Windows][otw] and [Linux][otl] User's Guides. The RPO and RTO figures in that column come from OpenText's marketing material, because the User's Guides give none. The workload tier is this design's judgement.
 
 | Capability | IBM Cloud VPC Block Storage Snapshots / Backup for VPC | OpenText Availability |
 | ---------- | ------------------------------------------------------ | --------------------- |
 | Replication model | Scheduled, policy-based volume snapshots | Continuous, byte-level, real-time |
-| Typical RPO | Minutes to hours, set by the snapshot schedule | Seconds, set by network latency |
-| Typical RTO | Minutes to hours, including snapshot restore and instance provisioning | Minutes for full-server failover |
+| Typical RPO | Minutes to hours, set by the snapshot schedule | Seconds (marketing figure) |
+| Typical RTO | Minutes to hours, including snapshot restore and instance provisioning | Minutes (marketing figure) |
 | Application awareness | Crash-consistent only | Application-aware for Microsoft SQL Server |
-| Failover automation | Manual restore workflow | Heartbeat-driven automatic failover, optional test failover, automated failback |
+| Failover automation | Manual restore workflow | Automatic or user-started failover, test failover (not for files and folders jobs), failback started from the console or with PowerShell |
 | Identity preservation | New volumes, manual reattach | The target assumes the source hostname and system state, and keeps its own IP address |
 | Workload tier fit | Tier-2 and tier-3 with relaxed RPO and RTO | Tier-1 with strict RPO and RTO |
 
@@ -71,7 +81,12 @@ The overview describes the two [network failover modes](opentext-availability-ov
 
 ### Why apply source network configuration is restricted on VPC
 
-In the *apply source network configuration* mode, the target operating system claims the source's IP address on its own adapter and sends a gratuitous ARP, so that the local network segment directs traffic to the target. The mode is designed for a LAN in which source and target share a subnet and a layer-2 broadcast domain. Three constraints stop it from working across subnets, zones or regions on VPC:
+In the *apply source network configuration* mode, the target operating system claims the source's IP address on its own adapter and sends a gratuitous ARP. The local network segment then directs traffic to the target. OpenText says to select this option when the target is on the same subnet as the source, which is typical of a LAN. It says not to use it in a WAN environment unless a VPN puts both on the same subnet; without one, the routers are reconfigured to move the source's subnet.
+
+!!! note
+    OpenText's documentation does not confirm that the target sends a gratuitous ARP. The partial evidence is one Linux event in the [Reference Guide](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/Reference/ReferenceGuide.pdf), "Broadcasted new MAC address %1 for IP address %2". The guide does not use the term gratuitous ARP, does not say when the event occurs, and lists no such event for Windows.
+
+Three constraints stop it from working across subnets, zones or regions on VPC:
 
 * **Subnets are zone-scoped.** A subnet exists in one zone of one VPC. An IP from one subnet cannot be advertised on an interface in a different subnet. A cross-region DR design cannot move the source IP onto a target adapter in a different subnet.
 * **Hypervisor anti-spoofing.** Even if the target OS adds the source IP, the VPC IP spoofing check drops outbound packets whose source IP is not assigned to the target interface. The exceptions are an IP that is a secondary or reserved IP on that interface, and an interface with `allow_ip_spoofing` enabled.
@@ -85,51 +100,52 @@ The two DNS update paths and the TTL guidance are in [DNS update at failover](op
 
 ## Source-IP retention
 
-DNS cutover is the usual path. Where a workload needs its source IP after failover across regions, the *apply source network configuration* mode combines with three VPC platform patterns:
+DNS cutover is the usual path. Where a workload needs its source IP after failover across regions, use one of the patterns that the overview lists in [Source-IP retention](opentext-availability-overview.md#source-ip-retention):
 
 * A reserved IP with a matching CIDR range in the DR-region VPC.
-* Pre-reserving the source IP on the target interface.
-* Transit Gateway route advertisement controlled so that the source CIDR is not announced between regions in steady state.
+* `allow_ip_spoofing` on the target interface.
 
-The mechanics of each pattern are outside the scope of this guide.
+The third pattern, a same-subnet pair, does not cross regions. With either of the two, control the Transit Gateway route advertisements so that the source CIDR is not announced between regions in steady state. The mechanics of each pattern are outside the scope of this guide.
 
 ## Target VSI prerequisites
 
-OpenText Availability does not provision target VSIs on VPC. The auto-provisioning job types need hypervisor access that VPC does not expose. You pre-provision the target VSI and bring it to a known state before you create any replication job. The target runs for the whole life of the protection so that it can receive the live replication stream. This is the main operating cost of the design.
+OpenText Availability does not provision target VSIs on VPC. The auto-provisioning job types need hypervisor access that VPC does not expose. You pre-provision the target VSI and bring it to a known state before you create any replication job.
+
+The target runs for the whole life of the protection so that it can receive the live replication stream. This is the main operating cost of the design.
 
 ### Target VSI build
 
-* **Operating system match.** Source and target run the same OS family and major version. Service pack and patch level can differ. Cross-version pairings, including Windows Server 2012 with 2012 R2, are not supported.
-* **Locale, language and time zone.** Match the regional settings of the target to the source, so that application data, log timestamps and certificate validity behave the same after failover.
-* **Profile sizing.** Size the target at or above the source CPU core count and within plus or minus 25 percent of source memory for Full Server jobs. The [overview](opentext-availability-overview.md#sizing-and-rightsizing) has the sizing rules. For the resize-at-failover option, see [Rightsizing on VPC](#rightsizing-on-vpc).
-* **Storage.** Target volumes hold the protected file set, the Full Server staging area (14 to 26 GB on Windows; per mount point under `/dtstaging` on Linux) and the replication queue. On Linux, snapshot support needs the relevant volumes to be on Logical Volume Manager.
-* **Networking.** The target has a static primary IP from a VPC subnet. Full Server reverse protection does not work with DHCP-assigned target addressing. Security groups, network ACLs and any firewall in the path permit the OpenText ports in both directions between the source and target subnets. They also permit TCP port 53 from the target to any DNS server that the failover updates.
-* **Time synchronization.** The target uses NTP or the IBM Cloud time service, so that the clocks of source and target stay within five minutes of UTC.
+* **Operating system match.** Source and target meet the [operating system match](opentext-availability-overview.md#supported-workloads-and-operating-systems). Service pack and patch level can differ. Windows Server 2012 with 2012 R2 is not supported.
+* **Language.** On Windows, source and target run the same localized version of Windows.
+* **Profile sizing.** Size the target at or above the source CPU core count and within plus or minus 25 percent of source memory for Full Server jobs, which protect a whole server. For the sizing rules, see [Sizing and rightsizing](opentext-availability-overview.md#sizing-and-rightsizing). For the resize-at-failover option, see [Rightsizing on VPC](#rightsizing-on-vpc).
+* **Storage.** Target volumes hold the protected file set, the Full Server staging area (at least 14 to 26 GB on Windows for a clean installation; per mount point under `/dtstaging` on Linux) and the replication queue. On Linux, snapshot support needs the relevant volumes to be on Logical Volume Manager.
+* **Networking.** The target has a static primary IP from a VPC subnet. On Windows, Full Server reverse protection does not work when a server only supports DHCP. Security groups, network ACLs and any firewall in the path permit the OpenText ports in both directions between the source and target subnets. They also permit DNS on port 53 from the target to any DNS server that the failover updates.
+* **Time synchronization.** The target uses NTP or the IBM Cloud time service, so that the clocks of source and target stay within a few minutes of each other. On Windows, a skew of more than five minutes causes OpenText Availability errors.
 
 ### Agent, console and licensing
 
-* **Agent.** Install the agent on source and target at the same version. You can push-install it from the Replication Console or install it manually.
-* **Replication Console.** Place the console in the **DR region**, not next to the protected workloads. Back up its local data file with [Backup for VPC](https://cloud.ibm.com/docs/vpc?topic=vpc-backup-service-about). Automatic failover continues without a reachable console. Only planned cutover, test failover and job management after failover need one.
-* **Licensing.** Activate a licence on source and target before you create a job. The agent caches the licence, so cutover does not depend on an activation server.
+* **Agent.** Install the agent on source and target. Use the same version, which reverse protection requires. You can push-install it from the Replication Console or install it manually.
+* **Replication Console.** Place the console in the **DR region**, not next to the protected workloads. Back up its local data file with [Backup for VPC](https://cloud.ibm.com/docs/vpc?topic=vpc-backup-service-about). With the job option *Wait for user to initiate failover* off, the target can fail over automatically. With it on, you start failover yourself. Planned cutover, test failover and job changes use the console or PowerShell.
+* **Licensing.** Every source needs a licence key before you create a job. Target licensing depends on the source licence, so ask OpenText. Activation, if needed, is due within 14 days. Failover without reverse protection loses the target's activated licence. For cutover without internet access, see [Agent architecture](opentext-availability-overview.md#agent-architecture).
 
 ### Pre-staged services on the target
 
-OpenText Availability replicates only the file set that the job selects. Operating system features, drivers and services that belong to the source OS image but sit outside that file set are not sent. They must already exist on the target before failover. Examples:
+A Full Server job replicates the system state, including the files of the operating system and applications, and applies it to the target. Prepare these before failover:
 
-* Protocol stacks and network services, such as VPN clients, Microsoft Routing and Remote Access Service (RRAS), and third-party network filter drivers.
-* ODBC and OLE DB drivers that replicated applications need but that are installed outside the protected paths.
-* Windows roles and features, for example Internet Information Services, and Linux daemons that the failed-over workload expects on the host OS.
-* Domain membership. If the source is domain-joined, join the target to the same Active Directory domain in advance, so that failover completes without an interactive join.
-* Security tooling that the customer mandates, such as endpoint detection, antivirus and configuration-management agents. These run independently on source and target.
+* **Protocol stacks.** On Windows, OpenText Availability cannot add protocol stacks and specific installations to a target during failover. Pre-install VPN and communication stacks, and services such as Microsoft Routing and Remote Access Service (RRAS) on the target.
+* **Linux drivers.** Install on the source any drivers that the target needs after failover, for example network drivers.
+* **Unneeded software.** OpenText says to uninstall applications and operating system features that are not needed from both source and target.
+* **Domain membership.** If the source is domain-joined, join the target to the same Active Directory domain in advance.
+* **Security tooling.** Windows servers that run Symantec anti-virus need the same version on source and target, or the target can fail to boot.
 
-Anything whose removal would stop the source OS from booting or the application from starting must already be on the target. The replicated file set delivers user data, application files and configuration. The target OS image carries everything else.
+The Windows User's Guide says that failover removes the functionality that the target hosted before.
 
 ### Supporting services on the DR side
 
 Failover must succeed when the source region is unreachable. The services that the recovered workload depends on therefore exist on the DR side:
 
-* **Active Directory.** At cutover, the target takes over the machine-account identity of the source from the applied system state. Kerberos and identity checks need a domain controller that the DR side can reach. **Active Directory must be present in the DR region**, through DR-region domain controllers or controllers replicated into the region. It must not live only in the source region.
-* **DNS.** On the DNS-update path, the target writes the updated A and PTR records to the authoritative DNS server at cutover. **The DNS service that the target writes to must be reachable from the DR side**, and it must not be hosted only in the source region.
+* **Active Directory.** Failover applies the source's system state, so this design expects the target to take over the source's machine account. OpenText does not mention it. Kerberos and identity checks need a domain controller reachable from the DR side. **Active Directory must be present in the DR region**, through DR-region domain controllers or controllers replicated into the region.
+* **DNS.** On the DNS-update path, the target writes the updated A records (hostname to IP address) and PTR records (IP address to hostname) to the authoritative DNS server at cutover. **The DNS service that the target writes to must be reachable from the DR side**, and it must not be hosted only in the source region.
 
 The same applies to every other supporting service; see [Considerations and limitations](opentext-availability-overview.md#considerations-and-limitations) in the overview.
 
@@ -144,16 +160,18 @@ The same applies to every other supporting service; see [Considerations and limi
 3. Failed over: the target runs as production.
 4. Reverse protected: the former target replicates back to the repaired source.
 
-OpenText Availability supports live failover, test failover, reverse protection and failback. The [overview](opentext-availability-overview.md#failover-test-failover-failback-and-reverse-protection) describes the general mechanics. On a cross-region VPC-to-VPC topology:
+OpenText Availability supports live failover, test failover, reverse protection and failback. For the general mechanics, see [Failover, test failover, failback, and reverse protection](opentext-availability-overview.md#failover-test-failover-failback-and-reverse-protection). On a cross-region VPC-to-VPC topology:
 
 * **Live failover.** It uses *retain target network configuration with DNS update*. The target keeps its own VPC IP, and DNS repoints the source hostname.
-* **Reverse protection and failback.** They use the same DNS-update model. During reverse protection, the former source is rebuilt as the new target and gets its own IP from its subnet. No IP address moves. At failback, the same mechanism and scripts, with source and target reversed, update DNS again to point the protected hostname at the original IP. If the original source was decommissioned, for example after a deliberate migration to VPC, failback does not happen and DNS stays pointed at the VPC target. Reverse protection does not work with DHCP-assigned target addressing or with domain controller targets.
+* **Reverse protection and failback.** They use the same DNS-update model. During reverse protection, the original source hardware takes on the target identity and gets its own IP from its subnet. No IP address moves. At failback, the same mechanism and scripts, with source and target reversed, update DNS again to point the protected hostname at the original IP. If the original source was decommissioned, for example after a deliberate migration to VPC, failback does not happen and DNS stays pointed at the VPC target. On Windows, reverse protection does not work when a server only supports DHCP or when the source is a domain controller. A target cannot be a domain controller.
 
 ## Rightsizing on VPC
 
-The sizing in the [overview](opentext-availability-overview.md#sizing-and-rightsizing) is the requirement after failover: the profile the target must run on when it serves production traffic. During replication, the target can run on a smaller profile. For example, it can run on `bx2-2x8` and be resized to the source-matched `bx2-32x128` as part of the failover sequence, before the workload serves production. This trades added RTO for lower compute cost during the protection window. The saving depends on the size difference between the two profiles. Storage and Backup for VPC costs do not change, because they depend on volume size, not on profile. The overview lists the checks to make before you adopt the pattern.
+The sizing in the [overview](opentext-availability-overview.md#sizing-and-rightsizing) is the requirement after failover: the profile the target must run on when it serves production traffic. During replication, the target can run on a smaller profile. For example, it can run on `bx2-2x8` and be resized to the source-matched `bx2-32x128` as part of the failover sequence, before the workload serves production.
 
-**Resize mechanics.** IBM Cloud documents a resize as three actions: stop the VSI, change its profile, and start it again. Data on the boot and data volumes is kept, RAM is wiped, and private IPs, floating IPs, vNICs and security groups are kept. When the resize goes to a smaller profile, the storage bandwidth of the instance must be at least 500 MBps below the preallocated bandwidth of the target profile, or the resize fails. See [Resizing a virtual server instance](https://cloud.ibm.com/docs/vpc?topic=vpc-resizing-an-instance). Neither IBM nor OpenText publishes the added downtime for stop, profile change, start, operating system boot and agent start. Measure it in a drill. For bring-your-own-licence operating systems, ask the OS vendor whether the resize triggers a re-activation.
+This trades added RTO for lower compute cost during the protection window. The saving depends on the size difference between the two profiles. Storage and Backup for VPC costs do not change, because they depend on volume size, not on profile. The overview lists the checks to make before you adopt the pattern.
+
+**Resize mechanics.** IBM Cloud documents a resize as three actions: stop the VSI, change its profile, and start it again. Data on the boot and data volumes is kept, RAM is wiped, and private IPs, floating IPs, vNICs and security groups are kept. When the resize goes to a smaller profile, the storage bandwidth of the instance must be at least 500 MBps below the preallocated bandwidth of the target profile, or the resize fails. See [Resizing a virtual server instance](https://cloud.ibm.com/docs/vpc?topic=vpc-resizing-an-instance). IBM does not publish the added downtime for stop, profile change, start, operating system boot and agent start, and the OpenText User's Guides do not give it. Measure it in a drill. For bring-your-own-licence operating systems, ask the OS vendor whether the resize triggers a re-activation.
 
 **Orchestration patterns.** A script on the target cannot stop its own VSI and survive. Resize automation therefore uses an external orchestrator or a manual runbook step:
 
@@ -172,8 +190,8 @@ The table lists the design requirements for network failover and DNS.
 | Requirement ID | Design requirement | Justification | Implication |
 | -------------- | ------------------ | ------------- | ----------- |
 | `OTA-VNF-REQD-001` | Use *retain target network configuration with DNS update* for the cross-region VPC-to-VPC topology. | • A VPC subnet exists in one zone of one VPC, and an IP from one subnet cannot be advertised on an interface in a different subnet.<br>• The VPC IP-spoofing check drops outbound packets whose source IP is not assigned to the target interface, unless the IP is a secondary or reserved IP on it or `allow_ip_spoofing` is enabled.<br>• Gratuitous ARP is a layer-2 broadcast and does not traverse routers, so it has no effect across VPC subnets. | The target keeps its own VPC IP and reboots once at cutover. Clients reconnect by hostname; only DNS-resolved clients reconnect automatically. *Apply source network configuration* is feasible only for a same-subnet, same-zone active/passive pair. |
-| `OTA-VNF-REQD-002` | Use the scripted DNS update when the native Microsoft DNS updater does not apply. | • The native updater is not supported for Windows Server Core sources, workgroup sources or non-Microsoft DNS. | The script runs under a defined service account on the target at cutover and is idempotent. |
-| `OTA-VNF-REQD-003` | Set the TTL on the protected A and PTR records to 30 to 60 seconds well before a failover is needed. | • The effective RTO of a DNS cutover is the target reboot time plus the time stale records take to expire from caches.<br>• IBM Cloud DNS Services and most external resolvers default to 3600 seconds, which would dominate the RTO. | Where the TTL cannot be lowered, the expected DNS delay is written in the recovery runbook. Some legacy client libraries and Java runtimes ignore the TTL and are restarted in the runbook. |
+| `OTA-VNF-REQD-002` | Use the scripted DNS update when the native Microsoft DNS updater does not apply. | • The native updater is a Windows feature. It is not supported for Windows Server Core sources, workgroup sources or non-Microsoft DNS. | The script runs under a defined service account on the target at cutover and is idempotent. |
+| `OTA-VNF-REQD-003` | Set the TTL on the protected A and PTR records to 30 to 60 seconds well before a failover is needed. | • A client can keep using the old address until its cached record expires.<br>• IBM Cloud DNS Services and most external resolvers default to 3600 seconds, which can hold clients on the old address for an hour. | Where the TTL cannot be lowered, the expected DNS delay is written in the recovery runbook. Some legacy client libraries and Java runtimes ignore the TTL and are restarted in the runbook. |
 
 ### Supporting services
 
@@ -181,7 +199,7 @@ The table lists the design requirements for supporting services.
 
 | Requirement ID | Design requirement | Justification | Implication |
 | -------------- | ------------------ | ------------- | ----------- |
-| `OTA-VDS-REQD-001` | Provide Active Directory in the DR region, through DR-region domain controllers or domain controllers replicated into the region. | • At cutover the target inherits the source's machine-account identity from the applied system state.<br>• Kerberos and identity verification need a domain controller reachable from the DR side.<br>• Failover must succeed when the source region is unreachable. | Domain controllers exist in the DR region and not only in the source region. |
+| `OTA-VDS-REQD-001` | Provide Active Directory in the DR region, through DR-region domain controllers or domain controllers replicated into the region. | • Failover applies the source's system state, so this design expects the target to take over the source's machine account.<br>• Kerberos and identity verification need a domain controller reachable from the DR side.<br>• Failover must succeed when the source region is unreachable. | Domain controllers exist in the DR region and not only in the source region. |
 | `OTA-VDS-REQD-002` | Make the DNS service the target writes to reachable from the DR side. | • For the DNS-update path, the target must reach the authoritative DNS server at cutover to write the A and PTR records.<br>• Failover must succeed when the source region is unreachable. | The DNS service is not hosted only in the source region. |
 
 ### Target servers
@@ -191,10 +209,10 @@ The table lists the design requirements for target VSIs.
 | Requirement ID | Design requirement | Justification | Implication |
 | -------------- | ------------------ | ------------- | ----------- |
 | `OTA-VTG-REQD-001` | Pre-provision each target VSI and bring it to a known state before creating any replication job. | • The auto-provisioning job types need hypervisor access that VPC does not expose. | The target runs continuously for the lifetime of the protection. This is the principal operating cost of the design. |
-| `OTA-VTG-REQD-002` | Build each target on the same OS family and major version as its source. | • Cross-version pairings, including Windows Server 2012 with 2012 R2, are not supported. | Service pack and patch level can differ. |
-| `OTA-VTG-REQD-003` | Give each target a static primary IP from a VPC subnet. | • DHCP-assigned target addressing is not compatible with Full Server reverse protection. | DHCP is not used on targets. |
-| `OTA-VTG-REQD-004` | Run the same agent version on source and target. | • Source and target versions must match. | Agent upgrades are planned for both ends of a job. |
-| `OTA-VTG-REQD-005` | Install on the target the operating system features, drivers and services that live outside the protected file set. | • The agent replicates only the file set selected in the job.<br>• What lives outside that file set is not transmitted. | Anything that would stop the source OS booting or the application starting, if removed, is present on the target. A domain-joined source has its target pre-joined to the same domain. |
+| `OTA-VTG-REQD-002` | Build each target on the same Windows version, or Linux distribution and major version, as its source. | • Cross-version pairings, including Windows Server 2012 with 2012 R2, are not supported. | Service pack and patch level can differ. |
+| `OTA-VTG-REQD-003` | Give each target a static primary IP from a VPC subnet. | • OpenText requires static IP addressing.<br>• On Windows, a server that only supports DHCP cannot use Full Server reverse protection. | DHCP is not used on targets. |
+| `OTA-VTG-REQD-004` | Run the same agent version on source and target. | • Reverse protection requires the same version on source and target. | Agent upgrades are planned for both ends of a job. |
+| `OTA-VTG-REQD-005` | Prepare the source and target for a Full Server failover before creating the job. | • During a Windows failover, OpenText cannot add protocol stacks and specific installations to a target.<br>• A Full Server job applies the source system state to the target. | Protocol stacks are pre-installed on a Windows target. A Linux source has the drivers that the target needs. A domain-joined source has its target pre-joined to the same domain. |
 
 ## Next steps
 
@@ -212,7 +230,7 @@ The table lists the design requirements for target VSIs.
 * [OpenText Availability product page](https://cybersecurity.opentext.com/products/continuity-compliance/availability/)
 * [OpenText Availability for Windows User's Guide][otw]
 * [OpenText Availability for Linux User's Guide][otl]
-* [OpenText Availability and Migrate Installation, Licensing, and Activation Guide](https://download.doubletake.com/_download/8.5/8.5.4.0/Docs/OpenText/InstallLicenseActivate/InstallationLicensingAndActivation.pdf)
+* [OpenText Availability and Migrate Installation, Licensing, and Activation Guide](https://download.doubletake.com/_download/Documentation/8.5/8.5.12.0/InstallLicenseActivate/InstallationLicensingAndActivation.pdf)
 
 [otw]: https://download.doubletake.com/_download/Documentation/8.5/8.5.8.0/Availability/Windows/AvailabilityWindowsUsersGuide.pdf
 [otl]: https://download.doubletake.com/_download/8.5/8.5.3.0/Docs/Availability/Linux/AvailabilityLinuxUsersGuide.pdf

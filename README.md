@@ -13,7 +13,19 @@ commsology publishes these guides. This is not an IBM product and not an OpenTex
 
 ## Status
 
-The guides describe designs. They have not been built or tested. Each statement is taken from the OpenText, IBM Cloud or Red Hat documentation that the guide links. Check the design against the current documentation of all three before you use it.
+The guides describe designs. They have not been built or tested.
+
+The OpenText statements were checked against the OpenText Availability User's Guides for Windows and Linux, version 8.5.7. Statements that those do not cover were searched for in other material, including the version 8.5.12 User's, Reference, PowerShell Scripting, and Installation, Licensing, and Activation Guides. The other sources are IBM Cloud documentation and some Microsoft and KubeVirt pages.
+
+Where a page says so, a statement rests on OpenText marketing material or on the design's own reasoning. Some statements about the platforms have not been checked against vendor documentation.
+
+Three statements are marked as unconfirmed:
+
+- OpenText Recover is a managed service.
+- The target sends a gratuitous ARP at failover.
+- The agent can be installed from a disk image or through cloud-init.
+
+Check the design against the current OpenText, IBM Cloud and Red Hat documentation before you use it.
 
 ## Requirements
 
